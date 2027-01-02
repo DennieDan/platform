@@ -349,44 +349,10 @@ test('snapshot keeps only two verified releases even when prior has expired', (t
   );
 });
 
-test('withdrawal is explicit, tip-bound and sticky', (t) => {
+test('a feed that is shut takes no offer', (t) => {
   const { env, incoming } = release(t);
-  const store = memory(new Map());
-  const withdraw = {
-    GITHUB_REPOSITORY: env.GITHUB_REPOSITORY,
-    GITHUB_REF: env.GITHUB_REF,
-    GITHUB_REF_PROTECTED: env.GITHUB_REF_PROTECTED,
-    GITHUB_WORKFLOW_REF: env.GITHUB_WORKFLOW_REF,
-    GITHUB_RUN_ATTEMPT: env.GITHUB_RUN_ATTEMPT,
-    GITHUB_RUN_ID: env.GITHUB_RUN_ID,
-    GITHUB_RUN_NUMBER: env.GITHUB_RUN_NUMBER,
-    GITHUB_SHA: env.GITHUB_SHA,
-    CANARY_FEED_REPLACE: 'true',
-    GITHUB_JOB: 'canary-withdraw',
-    GITHUB_EVENT_NAME: 'workflow_dispatch',
-    CANARY_WITHDRAW: 'true',
-    CANARY_OWNER_WITHDRAW_ENABLED: 'true',
-    CANARY_EXPECTED_HEAD: store.head,
-  };
-  assert.throws(() => prepareSnapshot(env, store, undefined, time));
-  assert.throws(() =>
-    prepareSnapshot(
-      { ...withdraw, CANARY_EXPECTED_HEAD: 'd'.repeat(40) },
-      store,
-      undefined,
-      time
-    )
-  );
-  for (const key of ['CANARY_OWNER_WITHDRAW_ENABLED', 'CANARY_FEED_REPLACE'])
-    for (const value of [undefined, '', 'false', 'True'])
-      assert.throws(() =>
-        authorize({ ...withdraw, [key]: value }, 'canary-withdraw')
-      );
-  prepareSnapshot(withdraw, store, undefined, time);
-  assert.deepEqual([...store.files.keys()], ['withdrawn']);
-  assert.throws(() =>
-    prepareSnapshot(env, memory(store.files), incoming, time)
-  );
+  const store = memory(new Map([['withdrawn', Buffer.from('{}')]]));
+  assert.throws(() => prepareSnapshot(env, store, incoming, time));
   assert.throws(() => prepareSnapshot(env, memory(), incoming, time));
 });
 
@@ -477,7 +443,7 @@ test('inspection and encryption share the measured private copy', (t) => {
   );
 });
 
-test('admit, authorize sealing and sign an offer for the pinned green parent as main advances', async (t) => {
+async function offerOlderSource(t, chosen) {
   const { env, cipher, event } = release(t);
   const dispatch = 'e'.repeat(40);
   const clock = {
@@ -490,6 +456,11 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
     CANARY_DISPATCH: 'true',
     CANARY_PUBLIC_VERSION: '',
     CANARY_UPDATE_TEST: 'false',
+    ...(chosen && {
+      CANARY_CLOCK: 'false',
+      CANARY_CLOCK_ENABLED: 'false',
+      CANARY_FIXED_SOURCE: event.source,
+    }),
   };
   let current = dispatch;
   let last;
@@ -504,6 +475,8 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
       return { name: 'main', protected: true, commit: { sha: current } };
     last = path;
     if (path.startsWith('git/ref/')) return on(path);
+    if (path.startsWith('actions/workflows/desktop-canary-reopen.yaml/'))
+      return { workflow_runs: [] };
     if (path.startsWith('actions/workflows/desktop-nightly-release.yaml/'))
       return {
         workflow_runs: [{ id: Number(env.GITHUB_RUN_ID) }],
@@ -553,6 +526,12 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
       ),
       /security-hold: register-failed/u
     );
+    if (chosen)
+      for (const other of [dispatch, 'c'.repeat(40)]) {
+        const changed = { ...stage, CANARY_FIXED_SOURCE: other };
+        await assert.rejects(recheckSource(changed, read), /chosen source/u);
+        assert.throws(() => authorize(changed, job));
+      }
     if (job === 'canary-sign')
       authorizeSeal(stage, hash('policy'), hash('age'));
     else {
@@ -567,13 +546,21 @@ test('admit, authorize sealing and sign an offer for the pinned green parent as 
       );
     }
     for (const bad of [
-      { CANARY_CLOCK: 'false', CANARY_CLOCK_ENABLED: 'false' },
+      {
+        CANARY_CLOCK: 'false',
+        CANARY_CLOCK_ENABLED: 'false',
+        CANARY_FIXED_SOURCE: '',
+      },
       { CANARY_EXPECTED_SHA: selected.source },
       { CANARY_SOURCE: '' },
     ])
       assert.throws(() => authorize({ ...stage, ...bad }, job));
   }
-});
+}
+test('admit, authorize sealing and sign an offer for the pinned green parent as main advances', (t) =>
+  offerOlderSource(t, false));
+test('a chosen commit is admitted, signed and offered while main advances', (t) =>
+  offerOlderSource(t, true));
 
 const closed = {
   missing: async () => {
@@ -626,25 +613,4 @@ test('a switch that is off, missing or unreadable stops the feed write', async (
     /Owner delivery is off/u
   );
   assert.equal(store.current(), '');
-});
-
-test('a withdrawal does not need the delivery switch', async (t) => {
-  const { env } = release(t);
-  const store = memory(new Map());
-  await replaceSnapshot(
-    {
-      ...env,
-      GITHUB_JOB: 'canary-withdraw',
-      GITHUB_EVENT_NAME: 'workflow_dispatch',
-      CANARY_WITHDRAW: 'true',
-      CANARY_OWNER_WITHDRAW_ENABLED: 'true',
-      CANARY_EXPECTED_HEAD: store.head,
-    },
-    store,
-    undefined,
-    async () => {},
-    () => time,
-    () => assert.fail('read')
-  );
-  assert.equal(store.current(), store.commit());
 });

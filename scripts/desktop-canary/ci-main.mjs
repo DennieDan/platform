@@ -5,7 +5,7 @@ import {
 import { deploymentJobs } from './deployment-history.mjs';
 import { appendFileSync } from 'node:fs';
 import { matchesGlob } from 'node:path';
-import { greenSource, sameReleaseInputs } from './ci-green.mjs';
+import { fixedSource, greenSource, sameReleaseInputs } from './ci-green.mjs';
 import { pagePattern, sharedInputs } from './prepare.mjs';
 import { pathToFileURL } from 'node:url';
 import { checkOwnerSwitches, requireDelivery } from './owner-switches.mjs';
@@ -155,10 +155,57 @@ async function inputsAt(commit, read, { historical = false } = {}) {
   ].join(':');
 }
 
+const reopening = 'desktop-canary-reopen.yaml';
+/**
+ * The last time that a withdrawn feed was opened again, or null. It was shut then,
+ * so how an older offer ended no longer matters, and the source that is offered
+ * next has to contain the repair.
+ */
+async function lastReopening(read) {
+  const { workflow_runs: runs } = await read(
+    `actions/workflows/${reopening}/runs?branch=main&status=success&per_page=1`
+  );
+  if (!Array.isArray(runs) || runs.length > 1)
+    throw new Error('Incomplete Canary reopenings');
+  if (!runs.length) return null;
+  const [run] = runs;
+  const at = Date.parse(run.updated_at);
+  const repaired = /^Reopen Canary for a repair in ([a-f0-9]{40})$/u.exec(
+    run.display_title ?? ''
+  )?.[1];
+  if (
+    run.path !== '.github/workflows/' + reopening ||
+    run.head_branch !== 'main' ||
+    run.conclusion !== 'success' ||
+    !Number.isFinite(at) ||
+    !repaired
+  )
+    throw new Error('Reconcile an unreadable Canary reopening');
+  return {
+    isAfter: (jobs) =>
+      jobs.some(
+        ({ name, conclusion, completed_at: ended }) =>
+          name === 'canary-approval' &&
+          conclusion !== 'skipped' &&
+          Date.parse(ended) < at
+      ),
+    async isIn(source) {
+      if (source === repaired) return true;
+      const compared = await read('compare/' + repaired + '...' + source);
+      return (
+        compared.status === 'ahead' &&
+        compared.behind_by === 0 &&
+        compared.merge_base_commit?.sha === repaired
+      );
+    },
+  };
+}
+
 // Nightly and skipped jobs can leave a green run without a signed Canary.
 async function* deployedRuns(read, owner) {
   const environment = owner ? 'desktop-owner-approval' : 'desktop-beta';
   for await (const job of deploymentJobs(read, environment)) {
+    if (owner && job.name === 'canary-reopen') continue;
     if (!owner && (job.name !== 'canary-sign' || job.conclusion !== 'success'))
       continue;
     if (owner && (job.name !== 'canary-approval' || job.run_attempt !== 1))
@@ -185,6 +232,7 @@ export async function shouldBuild(env, read = get, { indexed = false } = {}) {
     throw new Error('Unexpected Canary trigger');
   const sha = env.GITHUB_SHA;
   const owner = env.CANARY_OWNER_ENABLED === 'true';
+  const reopened = owner ? await lastReopening(read) : null;
   const history = indexed
     ? deployedRuns(read, owner)
     : publicationHistory(read, env.GITHUB_RUN_ID, owner);
@@ -209,6 +257,8 @@ export async function shouldBuild(env, read = get, { indexed = false } = {}) {
       `actions/runs/${run.id}/${query}per_page=100`
     );
     if (jobs.length !== total) throw new Error('Incomplete Canary jobs');
+    // Nothing was offered since. Only a source with the repair is worth a build.
+    if (reopened?.isAfter(jobs)) return reopened.isIn(sha);
     // Cancellation before a runner starts cannot publish an offer.
     if (
       owner &&
@@ -316,6 +366,7 @@ export async function shouldBuild(env, read = get, { indexed = false } = {}) {
     ]);
     return before !== current;
   }
+  if (reopened) return reopened.isIn(sha);
   return indexed && owner ? null : true;
 }
 
@@ -347,6 +398,16 @@ export async function admit(
 ) {
   const clock = env.CANARY_CLOCK === 'true';
   const scheduled = env.GITHUB_EVENT_NAME === 'schedule';
+  const fixed = env.CANARY_FIXED_SOURCE;
+  // The clock chooses by itself. Without the receiver nothing looks at the source again.
+  if (
+    fixed &&
+    (clock ||
+      env.GITHUB_EVENT_NAME !== 'workflow_dispatch' ||
+      env.CANARY_OWNER_RECEIVER !== 'true' ||
+      !/^[a-f0-9]{40}$/.test(fixed))
+  )
+    throw new Error('Expected a full source commit for a manual Canary');
   if (scheduled && env.CANARY_SCHEDULE_ENABLED !== 'true')
     return { build: false, decision: 'schedule-disabled' };
   if (
@@ -363,11 +424,15 @@ export async function admit(
     const decision = await scheduleDecision(env, read, now);
     if (decision) return { build: false, decision };
   }
+  // A source that isn't the newest commit may lack a repair that main has.
   const register =
-    scheduled || clock ? await readFreshSecurityRegister(read, now) : null;
+    scheduled || clock || fixed
+      ? await readFreshSecurityRegister(read, now)
+      : null;
   if (register?.reason) return securityHold(register.reason);
-  const source =
-    scheduled || env.CANARY_OWNER_RECEIVER === 'true'
+  const source = fixed
+    ? await fixedSource(read, fixed, env.GITHUB_SHA)
+    : scheduled || env.CANARY_OWNER_RECEIVER === 'true'
       ? await greenSource(
           read,
           env.GITHUB_SHA,
@@ -395,7 +460,14 @@ export async function admit(
 
 export async function recheckSource(env, read = get, now = Date.now()) {
   await checkMain(env, read);
-  if (env.GITHUB_EVENT_NAME === 'schedule' || env.CANARY_CLOCK === 'true') {
+  const fixed = env.CANARY_FIXED_SOURCE;
+  if (fixed && fixed !== env.CANARY_SOURCE)
+    throw new Error('Expected the chosen source');
+  if (
+    env.GITHUB_EVENT_NAME === 'schedule' ||
+    env.CANARY_CLOCK === 'true' ||
+    fixed
+  ) {
     const reason = await securityRegisterHold(
       await readFreshSecurityRegister(read, now),
       env.CANARY_SOURCE

@@ -339,7 +339,25 @@ test('the menu records unexpected focus and still needs the link', () => {
   }
 });
 
-test('the question in 1.1.1 is sent with keys alone', () => {
+appTest('Tab reaches Send behind the buttons that 1.1.2 has before it', () => {
+  const chat = (file) =>
+    readFileSync(
+      join(copiedApp(), 'apps/desktop/app/pages/src/ui/routes/chat', file),
+      'utf8'
+    );
+  const form = chat('composer.tsx').match(/<textarea[^]+?<\/form>/u)[0];
+  assert.match(
+    form,
+    /'chat\.app\.add'[^]+\{picker\}[^]+\{onDictate &&[^]+\{onLive &&[^]+\{onStop \?[^]+'chat\.app\.send'/u
+  );
+  // Add, dictation, live, Stop and Send. Stop stands in the place of Send.
+  assert.equal(form.match(/<button/gu).length, 5);
+  assert.ok(!chat('talk.tsx').includes('onLive='));
+  assert.equal(NEWER.tabsToSend, 4);
+  assert.equal(EARLIER.tabsToSend, 1);
+});
+
+test('the question is sent with keys alone', () => {
   const read = (name) => readFileSync(join(import.meta.dirname, name), 'utf8');
   const source = read('ask.mjs');
   const keys = source.slice(

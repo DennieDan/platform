@@ -3,7 +3,13 @@
 // the one of publishing both decide with this. Nothing here asks GitHub itself.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { OLDER, RECHECK_LIMITS, RELEASE, WITHDRAWN } from './contract.mjs';
+import {
+  IDLE_CASES,
+  RECHECK_LIMITS,
+  RELEASE,
+  UPGRADES,
+  WITHDRAWN,
+} from './contract.mjs';
 import { APP_TREE } from './release-source.mjs';
 
 // SHA-256 of compact JSON [source_sha, signing, app tree]. The two sign jobs
@@ -11,7 +17,7 @@ import { APP_TREE } from './release-source.mjs';
 // and the app together, independently of the person requesting another run. It
 // belongs to one finished signing run, so a repeat needs this value first.
 const RECORD =
-  '782d013225944d5abebd0fe48f83f9f3328fdd5aa1a48029662afc58f190a287';
+  'fe2ff3879aa54337ae790a130f8cced9b364f40241b31ad523bb958f257299f1';
 export function assertRecord(source, signing, pin = RECORD) {
   assert.notEqual(
     String(signing?.run),
@@ -45,10 +51,8 @@ const MADE = [
 export const RECEIPT = 'Write the receipt';
 const FORGET = 'Delete the private files';
 export const TRIALS = [
-  ...[...Object.keys(OLDER), RELEASE.version].map(
-    (from) => `From ${from} to the next version`
-  ),
-  ...['draft', 'answer', 'clean'].map((one) => `Idle update with ${one}`),
+  ...UPGRADES.map((from) => `From ${from} to the next version`),
+  ...IDLE_CASES.map((one) => `Idle update with ${one}`),
 ];
 
 export const signingTitle = ({ version, build, claim, source }) =>

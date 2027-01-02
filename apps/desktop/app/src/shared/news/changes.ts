@@ -10,12 +10,32 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'update-button',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary', 'nightly', 'stable'],
+    text: {
+      en: 'A new version now shows as a round button in the sidebar, with how far the download is where that is known. The card about it opens by itself only once the update is ready.',
+      vi: 'Phiên bản mới nay hiện thành một nút tròn ở thanh bên, kèm tiến độ tải xuống khi biết được. Thẻ thông báo chỉ tự mở khi bản cập nhật đã sẵn sàng.',
+    },
+  },
+  {
     id: 'meet-share-screen',
     about: 'meet',
     kind: 'new',
+    channels: ['canary', 'nightly', 'dev'],
     text: {
       en: 'Share a window or your screen in a Meet call. The others stay in view in a small window, and a toolbar at the top of the screen changes the share as you go. Sharing stops when the app locks. Needs macOS 13 or later.',
       vi: 'Chia sẻ một cửa sổ hoặc màn hình trong cuộc gọi Meet. Bạn vẫn thấy mọi người trong một cửa sổ nhỏ, và có thể thay đổi việc chia sẻ bằng thanh công cụ ở đầu màn hình. Khi ứng dụng bị khóa, việc chia sẻ sẽ dừng. Cần macOS 13 trở lên.',
+    },
+  },
+  {
+    id: 'sidebar-and-page-lines-at-every-zoom',
+    about: 'tuturuuu',
+    kind: 'fixed',
+    text: {
+      en: 'The lines under the sidebar’s top and the page’s top bar stay level at every zoom. Entries in the sidebar show an icon instead of letters; people keep their initials and calendars their colour. Back in an app’s sidebar leads to Home.',
+      vi: 'Đường kẻ dưới phần đầu thanh bên và thanh trên cùng của trang luôn thẳng hàng ở mọi mức thu phóng. Các mục trong thanh bên hiện biểu tượng thay cho chữ cái; người vẫn giữ chữ viết tắt tên và lịch vẫn giữ màu riêng. Nút Quay lại trong thanh bên của ứng dụng đưa bạn về Trang chủ.',
     },
   },
   {
@@ -683,16 +703,6 @@ export const CHANGES: readonly Change[] = [
     text: {
       en: '“Open Mira” on Home now opens a chat in the app instead of the website’s Home. Your earlier chats with Mira are still on the website: choose “Open web Home” at the bottom of Home.',
       vi: '“Mở Mira” ở Trang chủ nay mở cuộc trò chuyện ngay trong ứng dụng thay vì Trang chủ trên web. Các cuộc trò chuyện trước đây với Mira vẫn ở trên web: chọn “Mở Trang chủ trên web” ở cuối Trang chủ.',
-    },
-  },
-  {
-    id: 'workspace-pages-keep-last',
-    about: 'tuturuuu',
-    kind: 'better',
-    channels: ['dev'],
-    text: {
-      en: 'Go back to a workspace’s Calendar or Tasks and what you last saw there shows at once, while the app looks for changes. The first time after you open or unlock the app, both still load from the website.',
-      vi: 'Khi quay lại Lịch hoặc Công việc của một không gian làm việc, bạn thấy ngay những gì đã xem lần trước trong lúc ứng dụng tìm thay đổi. Lần đầu sau khi mở hoặc mở khóa ứng dụng, cả hai vẫn phải tải từ trang web.',
     },
   },
   ...EARLIER,

@@ -31,20 +31,25 @@ const hasQuestion = (started) =>
 /**
  * From the field with the question to Send with Tab, then Return. The app sends
  * nothing for a press through accessibility, so this is the way for somebody
- * who uses no mouse.
+ * who uses no mouse. Other buttons can come before Send, `tabsToSend` at most.
+ * The made-up model answers on this event loop, so no wait here may block it.
  */
-function sendWithKeys(started) {
+async function sendWithKeys(started, { tabsToSend }) {
   need(hasQuestion(started), 'The question is not in the field');
-  run(PATHS.hands, 'key', TAB);
-  need(started.hands('on', '5', '^Send$'), 'Tab does not go to Send');
+  let isThere = false;
+  for (let tabs = 0; tabs < tabsToSend && !isThere; tabs += 1) {
+    run(PATHS.hands, 'key', TAB);
+    isThere = await until(4, () => started.hands('on', '0', '^Send$'));
+  }
+  need(isThere, 'Tab does not go to Send');
   run(PATHS.hands, 'key', RETURN);
 }
 /** Chat has to say that it needs a model, and keep the question. */
-function askWithKeys(started) {
+async function askWithKeys(started, version) {
   could(started.hands('front'), 'The app is not in front');
   need(started.hands('on', '10', '^Ask a question$'), 'The field has no keys');
   run(PATHS.hands, 'type', QUESTION);
-  sendWithKeys(started);
+  await sendWithKeys(started, version);
   need(
     started.shows(`^${NEEDS_MODEL}$`, 30),
     'Chat does not say that it needs a model'
@@ -55,9 +60,9 @@ function askWithKeys(started) {
  * again" are used with keys alone, and the box that shows the address is closed
  * again. The menu stays open for `firstWithModel`.
  */
-function firstWithoutModel(started) {
+async function firstWithoutModel(started, version) {
   const key = (code) => run(PATHS.hands, 'key', code);
-  askWithKeys(started);
+  await askWithKeys(started, version);
   picture('chat-without-a-model');
   could(started.hands('click', '^Show how$'), 'click Show how');
   need(
@@ -122,8 +127,8 @@ async function firstWithModel(started) {
 }
 
 /** "Show how" opens the list of models, which leads on to Settings. */
-function withoutModel(started) {
-  askWithKeys(started);
+async function withoutModel(started, version) {
+  await askWithKeys(started, version);
   picture('chat-without-a-model');
   could(started.hands('click', '^Show how$'), 'click Show how');
   need(
@@ -154,7 +159,7 @@ const hasOwnMenu = ({ menu }) => menu.includes('Lumen');
  * and show how to get one.
  */
 export const askWithoutModel = (started, version) =>
-  (hasOwnMenu(version) ? firstWithoutModel : withoutModel)(started);
+  (hasOwnMenu(version) ? firstWithoutModel : withoutModel)(started, version);
 /** The model has come while the app runs. It is found without a new start. */
 export async function askWithModel(started, version) {
   await (hasOwnMenu(version) ? firstWithModel : withModel)(started);
@@ -164,7 +169,7 @@ export async function askWithModel(started, version) {
     'Chat still asks for a model'
   );
   could(started.hands('click', '^Ask a question$'), 'click the field');
-  sendWithKeys(started);
+  await sendWithKeys(started, version);
   // The loopback model runs on this event loop. Let it serve each request
   // while the app looks up the model and waits for its answer.
   need(

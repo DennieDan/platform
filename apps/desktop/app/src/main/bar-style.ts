@@ -1,5 +1,8 @@
 import { TOP_ROOM } from './window-top.ts';
 
+/** See `top-room.ts`. */
+const ROOM = `var(--top-room, ${TOP_ROOM}px)`;
+
 /**
  * The look of the app's sidebar. Its colours, font and size come from the
  * theme, under the names that the shared design uses. All lengths are in rem,
@@ -15,8 +18,8 @@ export const BAR_STYLE = `
 :root[data-folded=yes] .more { display: none !important; }
 body { margin: 0; height: 100vh; background: var(--side-picture, none) var(--sidebar-background); color: var(--sidebar-foreground); font: 500 .75rem/1rem var(--font), system-ui; user-select: none; -webkit-user-select: none; cursor: default; }
 nav { height: 100%; padding: 0 .75rem .75rem; display: flex; flex-direction: column; gap: .5rem; border-right: 1px solid var(--sidebar-border); }
-/* The traffic lights and the drag edge reserve physical pixels at every text size. */
-.strip { flex: none; display: flex; align-items: center; height: ${TOP_ROOM}px; justify-content: flex-end; margin: 0 -.75rem -.5rem; padding: 0 .75rem 0 80px; app-region: drag; }
+/* The traffic lights and the drag edge reserve physical pixels at every text size and zoom. */
+.strip { flex: none; display: flex; align-items: center; height: ${ROOM}; justify-content: flex-end; margin: 0 -.75rem -.5rem; padding: 0 .75rem 0 80px; app-region: drag; }
 .strip button { app-region: no-drag; }
 button:enabled:not([aria-disabled=true]) { cursor: var(--control-cursor, pointer); }
 button { all: unset; flex: none; display: flex; align-items: center; border-radius: .5rem; }
@@ -53,6 +56,23 @@ button[aria-busy=true] :is(svg, img) { animation: wait 1s ease-in-out .15s infin
 .offline svg { color: inherit; }
 .foot p { margin: 0; padding: .125rem .75rem .25rem; font-size: .75rem; line-height: 1rem; color: var(--side-muted); }
 /* As high as the way to the sign-in. The number has its room before there is one. */
+.foot { grid-auto-flow: row dense; }
+:root:not([data-update=none]) .foot { grid-template-columns: minmax(0, 1fr) auto; }
+:root:not([data-update=none]) .foot > * { grid-column: 1 / -1; }
+:root:not([data-update=none]) .foot > :is(button.guest, .member) { grid-column: 1; }
+:root:not([data-update=none]) .foot .up { display: grid; grid-column: 2; place-content: center; place-items: center; width: 2rem; height: 2rem; align-self: center; justify-self: center; padding: 0; border-radius: 9999px; }
+/* Nothing to update: gone, above every rule for the buttons of the foot. */
+:root:is(:not([data-update]), [data-update=none]) .foot .up { display: none; }
+.up > * { grid-area: 1 / 1; }
+.up > svg:first-child { width: 1.75rem; height: 1.75rem; transform: rotate(-90deg); fill: none; stroke: var(--sidebar-border); stroke-width: 3; }
+.up .ring { stroke: var(--sidebar-foreground); stroke-linecap: round; stroke-dasharray: var(--share, 25) 100; }
+.up > svg:nth-child(n + 2) { width: .875rem; height: .875rem; }
+.up > svg:nth-child(3), :root[data-update=failed] .up > svg:nth-child(2) { display: none; }
+:root[data-update=failed] .up > svg:nth-child(3) { display: block; color: var(--sidebar-foreground); }
+:root[data-update=failed] .up .ring { display: none; }
+:root[data-update=busy] .up > svg:first-child { animation: up-turn 1.2s linear infinite; animation-play-state: var(--turn, paused); }
+@keyframes up-turn { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+@media (prefers-reduced-motion: reduce) { .up > svg:first-child { animation: none !important; } }
 .member span { flex: 1; }
 .face { flex: none; overflow: hidden; display: grid; place-items: center; width: 1.5rem; height: 1.5rem; margin-inline: -.125rem; border-radius: 50%; background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); font-size: .625rem; font-weight: 700; }
 .face em { font-style: normal; }
@@ -63,11 +83,11 @@ button[aria-busy=true] :is(svg, img) { animation: wait 1s ease-in-out .15s infin
 .member b { flex: none; min-width: 2rem; padding: 0 .375rem; border-radius: .5rem; background: var(--sidebar-accent); color: var(--sidebar-accent-foreground); font-size: .75rem; text-align: center; }
 .member b:empty { visibility: hidden; }
 :root[data-folded=yes] nav { padding-inline: 4px; border-right-color: transparent; }
-:root[data-folded=yes] nav::after { content: ''; position: fixed; inset: ${TOP_ROOM}px 0 0 auto; border-right: 1px solid var(--sidebar-border); pointer-events: none; }
-:root[data-folded=yes] .strip::before { content: ''; position: fixed; inset: 0 0 auto; height: ${TOP_ROOM}px; background: var(--background); box-shadow: inset 0 -1px var(--border); pointer-events: none; }
+:root[data-folded=yes] nav::after { content: ''; position: fixed; inset: ${ROOM} 0 0 auto; border-right: 1px solid var(--sidebar-border); pointer-events: none; }
+:root[data-folded=yes] .strip::before { content: ''; position: fixed; inset: 0 0 auto; height: ${ROOM}; background: var(--background); box-shadow: inset 0 calc(-1 * var(--top-line, 1px)) var(--border); pointer-events: none; }
 /* The recovery button sits below the Mac controls if the title view fails. */
 :root[data-folded=yes] .strip { margin-inline: -4px; justify-content: center; padding: 0; }
-:root[data-folded=yes]:not([data-outside=yes]) .strip { height: ${TOP_ROOM + 40}px; padding-top: ${TOP_ROOM}px; }
+:root[data-folded=yes]:not([data-outside=yes]) .strip { height: calc(${ROOM} + 40px); padding-top: ${ROOM}; }
 /* Only the visible control belongs in keyboard and accessibility navigation. */
 :root[data-folded=yes][data-outside=yes] .fold { visibility: hidden; pointer-events: none; }
 :root[data-folded=yes] .search svg { width: 1.25rem; height: 1.25rem; }
@@ -83,6 +103,8 @@ button[aria-busy=true] :is(svg, img) { animation: wait 1s ease-in-out .15s infin
 :root[data-folded=yes] .apps svg { height: 1.25rem; }
 :root[data-folded=yes] button span { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
 :root[data-folded=yes] .foot p { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+:root[data-folded=yes]:not([data-update=none]) .foot { grid-template-columns: minmax(0, 1fr); }
+:root[data-folded=yes]:not([data-update=none]) .foot > * { grid-column: 1; }
 :root[data-folded=yes] .member { position: relative; }
 :root[data-folded=yes] .member b { position: absolute; top: 0; right: 0; min-width: 1rem; padding: 0 .25rem; border: 1px solid var(--sidebar-background); font-size: .625rem; line-height: .875rem; }
 

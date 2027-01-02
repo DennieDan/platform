@@ -79,7 +79,9 @@ const REFUSED = `^${PRODUCT} couldn’t be put in Applications$`;
 const FIRST = '^Start on this Mac$';
 const NEWEST = '^You have the newest version$';
 const NO_CHATS = '^No chats yet$';
-const CHAT_FAILED = 'chats couldn’t be read';
+/** An engine that did not start, or that did not give the chats. */
+const CHAT_FAILED =
+  'chats couldn’t be read|AI isn’t ready yet. Please try again.';
 const INSTALL = [PRODUCT, 'Updates', 'Install now'];
 
 /** The signed files that the website already gives out but offers nobody. */
@@ -211,7 +213,7 @@ async function putThere(path) {
  */
 async function assertChat(started, version) {
   await step(`the chat of ${version} is ready`, async () => {
-    await engineOf(started, shownBy(version));
+    await engineOf(started, shownBy({ version, isNative: true }));
     need(started.shows(NO_CHATS, 60), 'The chat is not ready');
     need(started.hasOnly(NO_CHATS, CHAT_FAILED), 'The chat says an error');
     need(isThere(join(TARGET.data, 'Lumen/kept-data')), 'No engine was taken');

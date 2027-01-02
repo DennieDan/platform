@@ -1,5 +1,6 @@
 import { type Cookie, type Session, session } from 'electron';
 import { SESSION_PARTITION, START_URL } from './config.ts';
+import { handOver } from './native-login/handover.ts';
 import { gateFetch } from './offline/gate.ts';
 import { type CopyKey, copyKeyIn } from './places/copy-key.ts';
 
@@ -65,6 +66,17 @@ export class ActiveAccount {
     };
   }
 
+  /**
+   * Takes over a sign-in that has ended well in a store of its own. Another
+   * account in between stops it, and nobody who is signed in is replaced. Once
+   * it has begun, the form may close: half a sign-in is of no use to anybody.
+   */
+  async takeSignIn(from: Session, stop: AbortSignal): Promise<boolean> {
+    if (stop.aborted) return false;
+    const web = (this.#web ??= this.#start());
+    return handOver(from, web, this.#leaving.signal);
+  }
+
   /** The key of what this account has read last. It goes with its sign-in. */
   copyKey(): CopyKey {
     return copyKeyIn((this.#web ??= this.#start()));
@@ -97,6 +109,16 @@ export class ActiveAccount {
     this.#leaving = new AbortController();
     before.abort(new Error('Another account is active'));
     for (const follower of [...this.#followers]) follower.retry();
+  }
+
+  /**
+   * From here on the sign-in lives in memory and ends with the app. One that
+   * is still on the disk goes.
+   */
+  async keepInMemory(): Promise<void> {
+    const kept = this.#open(this.#partition);
+    this.use(this.#partition.replace('persist:', ''));
+    await kept.clearStorageData({ storages: ['cookies'] });
   }
 
   readonly #onCookie = (_event: unknown, cookie: Cookie): void => {
