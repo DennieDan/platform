@@ -15,6 +15,8 @@ export const EARLIER = {
   ...NATIVE,
   /** Starts the engine. Go > Chat is the team chat, which needs an account. */
   menu: ['Go', 'Lumen'],
+  /** Send is right behind the field of the chat. */
+  tabsToSend: 1,
   // The same number once served Lumen's own pages, so the service counts too.
   engine: { version: '0.7.0', service: 1, format: '23' },
   /** The words behind the program of the engine that wrote the note. */
@@ -25,6 +27,11 @@ export const EARLIER = {
 export const NEWER = {
   ...NATIVE,
   menu: ['Go', 'Mira'],
+  /**
+   * Behind the field come the button that adds something, the list of models,
+   * dictation on a Mac that has it, and then Send.
+   */
+  tabsToSend: 4,
   /** Its window starts the engine, before anybody opens a page that needs it. */
   startsEngine: true,
   /** Tasks lies over Home, which stays behind it, and macOS reads both. */

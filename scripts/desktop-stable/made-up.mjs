@@ -480,7 +480,7 @@ export async function fill(started, secret, older) {
   const saveIt = async () =>
     need((await saveKey(session, secret)) === '200', 'The key was not saved');
   if (older.isNewer) {
-    askWithoutModel(started, older);
+    await askWithoutModel(started, older);
     const send = () => askWithModel(started, older);
     need(await answersOnPage(session, send), 'The chat got no answer');
     await saveIt();

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pbkdf2 } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import {
   mkdirSync,
@@ -108,7 +109,10 @@ test('a slow update stays on its way until the app breaks it off', async (t) => 
   const some = await load(1500);
   assert.ok(some > size / 3 && some < size, String(some));
   assert.deepEqual(notes, []);
-  assert.match(traces.at(-1), /^GET \S+\.zip breaks off after \d+ bytes$/u);
+  assert.match(
+    traces.at(-1),
+    /^GET \S+\.zip breaks off after \d+ of \d+ bytes$/u
+  );
   isSlow = false;
   assert.equal(await load(), size);
   assert.deepEqual(notes, ['Tuturuuu-macos-arm64.zip']);
@@ -149,7 +153,10 @@ test('only a whole answer to the app counts as an update', async (t) => {
   await get(zip, { method: 'HEAD' });
   await get(zip, { isCut: true });
   assert.deepEqual(notes, []);
-  assert.match(traces.at(-1), /^GET \S+\.zip breaks off after \d+ bytes$/u);
+  assert.match(
+    traces.at(-1),
+    /^GET \S+\.zip breaks off after \d+ of \d+ bytes$/u
+  );
   await get(`${latest}?probe`);
   assert.deepEqual(notes.splice(0), ['probe']);
   await get(native);
@@ -160,9 +167,61 @@ test('only a whole answer to the app counts as an update', async (t) => {
   assert.deepEqual(notes, ['releases.json', 'Tuturuuu-macos-arm64.zip']);
   assert.equal(
     traces.at(-1),
-    'GET Tuturuuu-macos-arm64.zip ends after 80000000 bytes'
+    'GET Tuturuuu-macos-arm64.zip ends after 80000000 of 80000000 bytes'
   );
   assert.equal(countIn(`${notes.join('\n')}\nprobe\n`, 'releases.json'), 1);
+});
+
+test('an update counts if the app closes right after its last byte', async (t) => {
+  const folder = mkdtempSync(join(tmpdir(), 'stable-close-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const size = 300_001;
+  writeFileSync(join(folder, 'Tuturuuu-macos-arm64.zip'), Buffer.alloc(size));
+  const notes = [];
+  const traces = [];
+  const server = createServer(
+    answerFrom(
+      older,
+      folder,
+      (word) => notes.push(word),
+      (line) => traces.push(line)
+    )
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  // Every look into a file waits for these, so also the one that finds its end.
+  let isBusy = true;
+  const work = () =>
+    pbkdf2('a', 'b', 200_000, 64, 'sha512', () => isBusy && work());
+  for (let count = 0; count < 8; count += 1) work();
+  t.after(() => {
+    isBusy = false;
+  });
+  const closeAfter = (wanted) =>
+    new Promise((resolve, reject) => {
+      const { port } = server.address();
+      const from = { port, host: '127.0.0.1', path: zip };
+      request({ ...from, headers: { host: HOST } }, (answer) => {
+        let bytes = 0;
+        answer.on('error', () => {});
+        answer.on('close', () => setTimeout(resolve, 50));
+        answer.on('data', (chunk) => {
+          bytes += chunk.length;
+          if (bytes >= wanted) answer.destroy();
+        });
+      })
+        .on('error', reject)
+        .end();
+    });
+  await closeAfter(size / 2);
+  assert.deepEqual(notes, []);
+  assert.match(
+    traces.at(-1),
+    /^GET \S+\.zip breaks off after \d+ of 300001 bytes$/u
+  );
+  await closeAfter(size);
+  assert.deepEqual(notes, ['Tuturuuu-macos-arm64.zip']);
+  assert.match(traces.at(-1), /\.zip ends after 300001 of 300001 bytes$/u);
 });
 
 test('nobody but this Mac is answered', () => {

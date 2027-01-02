@@ -65,7 +65,11 @@ async function* slowly(source, size) {
   }
 }
 
-/** Notes a file only once a GET has got all of it. `trace` hears all of it. */
+/**
+ * Notes a file only once every byte of it was sent to a GET. Somebody who has
+ * them may close at once, before the answer itself has come to its end.
+ * `trace` hears all of it.
+ */
 export function answerFrom(
   release,
   folder,
@@ -89,14 +93,15 @@ export function answerFrom(
       return response.writeHead(404).end();
     }
     const path = join(folder, file);
-    let bytes = 0;
+    const size = statSync(path).size;
+    const due = method === 'HEAD' ? 0 : size;
+    let sent = 0;
     trace(`${method} ${file} begins`);
     response.on('close', () =>
       trace(
-        `${method} ${file} ${response.writableFinished ? 'ends' : 'breaks off'} after ${bytes} bytes`
+        `${method} ${file} ${sent === due ? 'ends' : 'breaks off'} after ${sent} of ${due} bytes`
       )
     );
-    const size = statSync(path).size;
     response.writeHead(200, {
       'content-type': file.endsWith('.json')
         ? 'application/json'
@@ -106,18 +111,23 @@ export function answerFrom(
     });
     if (method === 'HEAD') return response.end();
     const isProbe = String(url).endsWith(`?${PROBE}`);
-    response.on('finish', () => note(isProbe ? PROBE : file));
     const whole = createReadStream(path);
     const body =
       file === UPDATE && isSlow() ? Readable.from(slowly(whole, size)) : whole;
     whole.on('error', () => response.destroy());
     response.on('close', () => body.destroy());
     return body
-      .on('data', (chunk) => {
-        bytes += chunk.length;
-      })
       .on('error', () => response.destroy())
-      .pipe(response);
+      .on('end', () => response.end())
+      .on('data', (chunk) => {
+        body.pause();
+        response.write(chunk, (fault) => {
+          if (fault) return;
+          sent += chunk.length;
+          if (sent === size) note(isProbe ? PROBE : file);
+          body.resume();
+        });
+      });
   };
 }
 
