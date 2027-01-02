@@ -10,6 +10,16 @@ import type { Change } from './entries.ts';
  */
 export const CHANGES: readonly Change[] = [
   {
+    id: 'update-button',
+    about: 'tuturuuu',
+    kind: 'better',
+    channels: ['canary', 'nightly', 'stable'],
+    text: {
+      en: 'A new version now shows as a round button in the sidebar, with how far the download is where that is known. The card about it opens by itself only once the update is ready.',
+      vi: 'Phiên bản mới nay hiện thành một nút tròn ở thanh bên, kèm tiến độ tải xuống khi biết được. Thẻ thông báo chỉ tự mở khi bản cập nhật đã sẵn sàng.',
+    },
+  },
+  {
     id: 'meet-share-screen',
     about: 'meet',
     kind: 'new',
